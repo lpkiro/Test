@@ -1,4 +1,5 @@
 using System.IO;
+using System.Windows.Media.Imaging;
 using OpenCvSharp;
 using PWPartyScanner.Models;
 using Tesseract;
@@ -15,7 +16,7 @@ public sealed class OcrService : IDisposable
     private readonly TesseractEngine _rusEngine;
     private readonly GuildMatcher _matcher;
 
-    private sealed record RegionRecognition(IReadOnlyList<string> Players, int DetectedCount);
+    private sealed record RegionRecognition(IReadOnlyList<PlayerEntry> Players, int DetectedCount);
 
     private sealed class RowCluster
     {
@@ -83,22 +84,32 @@ public sealed class OcrService : IDisposable
         var nearby = RecognizeRegion(source, regions.Nearby, 24);
         var party = RecognizeRegion(source, regions.Party, 6);
 
-        var unique = nearby.Players
-            .Concat(party.Players)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-        return new ScanResult
+        var result = new ScanResult
         {
             FileName = Path.GetFileName(filePath),
             FilePath = filePath,
+            NearbyImage = CreatePreview(source, regions.Nearby),
             NearbyPlayers = nearby.Players,
             PartyPlayers = party.Players,
-            UniquePlayers = unique,
             NearbyDetectedCount = nearby.DetectedCount,
             PartyDetectedCount = party.DetectedCount,
             Status = $"Готово. Область: {regions.Source}. Рядків на скріні — поряд: {nearby.DetectedCount}, група: {party.DetectedCount}."
         };
+        result.RebuildUniquePlayers();
+        return result;
+    }
+
+    private static BitmapSource CreatePreview(Mat source, CvRect rect)
+    {
+        using var crop = new Mat(source, rect);
+        using var stream = new MemoryStream(EncodePng(crop));
+        var bitmap = new BitmapImage();
+        bitmap.BeginInit();
+        bitmap.CacheOption = BitmapCacheOption.OnLoad;
+        bitmap.StreamSource = stream;
+        bitmap.EndInit();
+        bitmap.Freeze();
+        return bitmap;
     }
 
     private (CvRect Nearby, CvRect Party, string Source) FindListRegions(Mat source)
@@ -324,15 +335,15 @@ public sealed class OcrService : IDisposable
     private RegionRecognition RecognizeRegion(Mat source, CvRect rect, int maxExpected)
     {
         using var crop = new Mat(source, rect);
-        var results = new List<string>();
+        var results = new List<PlayerEntry>();
 
         var rows = DetectTextRows(crop, maxExpected);
         foreach (var rowRect in rows)
         {
             using var rowCrop = new Mat(crop, rowRect);
-            var match = RecognizeSingleRow(rowCrop);
-            if (match is not null && !results.Contains(match, StringComparer.Ordinal))
-                results.Add(match);
+            var player = RecognizeSingleRow(rowCrop);
+            if (player is not null && !results.Any(x => x.Name.Equals(player.Name, StringComparison.OrdinalIgnoreCase)))
+                results.Add(player);
         }
 
         var maxRawLines = 0;
@@ -361,8 +372,8 @@ public sealed class OcrService : IDisposable
                     foreach (var rawLine in rawLines)
                     {
                         var match = _matcher.MatchLine(rawLine);
-                        if (match is not null && !results.Contains(match, StringComparer.Ordinal))
-                            results.Add(match);
+                        if (match is not null && !results.Any(x => x.Name.Equals(match, StringComparison.OrdinalIgnoreCase)))
+                            results.Add(new PlayerEntry(match, true));
                     }
                 }
             }
@@ -371,11 +382,16 @@ public sealed class OcrService : IDisposable
         var detected = Math.Max(results.Count, Math.Max(rows.Count, maxRawLines));
         detected = Math.Min(maxExpected, detected);
 
-        return new RegionRecognition(results.Take(maxExpected).ToArray(), detected);
+        var players = results.Where(x => x.IsKnown)
+            .Concat(results.Where(x => !x.IsKnown))
+            .Take(maxExpected)
+            .ToArray();
+        return new RegionRecognition(players, detected);
     }
 
-    private string? RecognizeSingleRow(Mat rowCrop)
+    private PlayerEntry? RecognizeSingleRow(Mat rowCrop)
     {
+        var unmatched = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var variant in BuildVariants(rowCrop, rowMode: true))
         {
             using (variant)
@@ -392,12 +408,24 @@ public sealed class OcrService : IDisposable
 
                     var match = _matcher.MatchLine(raw);
                     if (match is not null)
-                        return match;
+                        return new PlayerEntry(match, true);
+
+                    var name = CleanUnmatchedName(raw);
+                    if (name is not null)
+                        unmatched[name] = unmatched.GetValueOrDefault(name) + 1;
                 }
             }
         }
 
-        return null;
+        var best = unmatched.OrderByDescending(x => x.Value).ThenByDescending(x => x.Key.Length).FirstOrDefault();
+        return best.Value >= 2 ? new PlayerEntry(best.Key, false) : null;
+    }
+
+    private static string? CleanUnmatchedName(string raw)
+    {
+        var name = raw.Trim().Trim('•', '·', '-', ':', ' ', '\t');
+        if (!IsLikelyNicknameLine(name) || name.Any(char.IsWhiteSpace)) return null;
+        return name;
     }
 
     private static IReadOnlyList<CvRect> DetectTextRows(Mat crop, int maxExpected)

@@ -1,9 +1,43 @@
 <Window x:Class="PWPartyScanner.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:PWPartyScanner.Controls"
         Title="PW Party Scanner — clean build" Height="760" Width="1180"
         MinHeight="620" MinWidth="900"
         WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter"/>
+        <DataTemplate x:Key="PlayerEntryTemplate">
+            <StackPanel Orientation="Horizontal" Margin="0,1">
+                <TextBlock Text="{Binding Name, StringFormat=• {0}}">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Foreground" Value="Black"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsKnown}" Value="False">
+                                    <Setter Property="Foreground" Value="Red"/>
+                                    <Setter Property="ToolTip" Value="нема в списку"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+                <Button Content="Додати" Margin="6,0,0,0" Padding="4,0"
+                        Tag="{Binding}" Click="AddPlayer_Click">
+                    <Button.Style>
+                        <Style TargetType="Button">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsKnown}" Value="False">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+    </Window.Resources>
     <Grid Margin="14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -15,7 +49,7 @@
         <StackPanel Grid.Row="0">
             <TextBlock Text="Аналіз учасників зі скріншотів" FontSize="25" FontWeight="SemiBold"/>
             <TextBlock Margin="0,5,0,0"
-                       Text="OCR виконується локально Tesseract. Читаються «Гравці поряд» + «Члени групи». У списки потрапляють лише ніки з players_list.txt зі збігом ≥ 90%."
+                       Text="OCR виконується локально Tesseract. Читаються «Гравці поряд» + «Члени групи». Ніки з players_list.txt розпізнаються зі збігом ≥ 90%; інші показуються червоним."
                        TextWrapping="Wrap"/>
         </StackPanel>
 
@@ -23,6 +57,7 @@
             <Button x:Name="SelectButton" Width="170" Height="38" Margin="0,0,10,8" Click="SelectButton_Click">1. Обрати скріншоти</Button>
             <Button x:Name="ProcessButton" Width="150" Height="38" Margin="0,0,10,8" Click="ProcessButton_Click" IsEnabled="False">2. Опрацювати</Button>
             <Button x:Name="ExportButton" Width="150" Height="38" Margin="0,0,20,8" Click="ExportButton_Click" IsEnabled="False">3. Вивести у файл</Button>
+            <Button Width="150" Height="38" Margin="0,0,20,8" Click="PlayersListButton_Click">Players list</Button>
 
             <CheckBox x:Name="MergeScreenshotsCheckBox"
                       Margin="0,0,0,8"
@@ -58,58 +93,61 @@
                                     <Border Padding="12" Margin="20,2,4,8" BorderBrush="#DDDDDD" BorderThickness="1" Background="White" CornerRadius="4">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="18"/>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="18"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
 
+                                            <Border Grid.Column="0" BorderBrush="#DDDDDD" BorderThickness="1"
+                                                    Margin="0,0,12,0" Height="{Binding ActualHeight, ElementName=ResultColumns}"
+                                                    Visibility="{Binding IsChecked, ElementName=PreviewToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                                <controls:ImagePreview/>
+                                            </Border>
+
+                                            <ToggleButton x:Name="PreviewToggle" Grid.Column="1" Width="18" Height="18"
+                                                          Margin="0,0,4,0" VerticalAlignment="Top"
+                                                          Content="&#x25B8;" ToolTip="Показати або сховати область скріншота"/>
+
+                                            <Grid x:Name="ResultColumns" Grid.Column="2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="18"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="18"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+
                                             <StackPanel Grid.Column="0">
                                                 <TextBlock FontWeight="Bold" Margin="0,0,0,2">
-                                                    <Run Text="Гравці поряд — зі списку ("/><Run Text="{Binding NearbyCount, Mode=OneWay}"/><Run Text=")"/>
+                                                    <Run Text="Гравці поряд ("/><Run Text="{Binding NearbyCount, Mode=OneWay}"/><Run Text=")"/>
                                                 </TextBlock>
                                                 <TextBlock Margin="0,0,0,7" Foreground="#777" FontSize="12">
                                                     <Run Text="Рядків на скріні: "/><Run Text="{Binding NearbyDetectedCount, Mode=OneWay}"/>
                                                 </TextBlock>
-                                                <ItemsControl ItemsSource="{Binding NearbyPlayers, Mode=OneWay}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock Margin="0,1" Text="{Binding StringFormat='• {0}', Mode=OneWay}"/>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                <ItemsControl ItemsSource="{Binding NearbyPlayers, Mode=OneWay}"
+                                                              ItemTemplate="{StaticResource PlayerEntryTemplate}"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="2">
                                                 <TextBlock FontWeight="Bold" Margin="0,0,0,2">
-                                                    <Run Text="Члени групи — зі списку ("/><Run Text="{Binding PartyCount, Mode=OneWay}"/><Run Text=")"/>
+                                                    <Run Text="Члени групи ("/><Run Text="{Binding PartyCount, Mode=OneWay}"/><Run Text=")"/>
                                                 </TextBlock>
                                                 <TextBlock Margin="0,0,0,7" Foreground="#777" FontSize="12">
                                                     <Run Text="Рядків на скріні: "/><Run Text="{Binding PartyDetectedCount, Mode=OneWay}"/>
                                                 </TextBlock>
-                                                <ItemsControl ItemsSource="{Binding PartyPlayers, Mode=OneWay}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock Margin="0,1" Text="{Binding StringFormat='• {0}', Mode=OneWay}"/>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                <ItemsControl ItemsSource="{Binding PartyPlayers, Mode=OneWay}"
+                                                              ItemTemplate="{StaticResource PlayerEntryTemplate}"/>
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="4">
                                                 <TextBlock FontWeight="Bold" Margin="0,0,0,7">
                                                     <Run Text="Унікальні ("/><Run Text="{Binding UniqueCount, Mode=OneWay}"/><Run Text=")"/>
                                                 </TextBlock>
-                                                <ItemsControl ItemsSource="{Binding UniquePlayers, Mode=OneWay}">
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <TextBlock Margin="0,1" Text="{Binding StringFormat='• {0}', Mode=OneWay}"/>
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
+                                                <ItemsControl ItemsSource="{Binding UniquePlayers, Mode=OneWay}"
+                                                              ItemTemplate="{StaticResource PlayerEntryTemplate}"/>
                                                 <TextBlock Margin="0,10,0,0" Foreground="#666" FontSize="12" Text="{Binding Status, Mode=OneWay}" TextWrapping="Wrap"/>
                                             </StackPanel>
+                                            </Grid>
                                         </Grid>
                                     </Border>
                                 </Expander>
@@ -131,13 +169,7 @@
                             </StackPanel>
                         </Expander.Header>
                         <Border Padding="12" Margin="20,2,4,8" BorderBrush="#B8C8E8" BorderThickness="1" Background="White" CornerRadius="4">
-                            <ItemsControl x:Name="CombinedPlayersList">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Margin="0,2" Text="{Binding StringFormat='• {0}', Mode=OneWay}"/>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <ItemsControl x:Name="CombinedPlayersList" ItemTemplate="{StaticResource PlayerEntryTemplate}"/>
                         </Border>
                     </Expander>
                 </StackPanel>

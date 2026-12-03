@@ -19,8 +19,6 @@ public sealed class GuildMatcher
             .Distinct(StringComparer.Ordinal)
             .ToArray();
 
-        if (_canonicalNames.Count == 0)
-            throw new InvalidOperationException("players_list.txt порожній.");
     }
 
     public string? MatchLine(string raw)
@@ -98,7 +96,7 @@ public sealed class GuildMatcher
                 {
                     // Cyrillic -> Latin lookalikes seen in the tiny Perfect World font.
                     'а' => 'a', 'е' => 'e', 'і' => 'i', 'ї' => 'i', 'й' => 'i', 'о' => 'o',
-                    'р' => 'p', 'с' => 'c', 'у' => 'y', 'х' => 'x', 'к' => 'k',
+                    'р' => 'p', 'с' => 'c', 'у' => 'y', 'х' => 'x', 'к' => 'k', 'г' => 'r',
                     'м' => 'm', 'т' => 't', 'в' => 'b', 'н' => 'h', 'ё' => 'e',
 
                     // Extra PW-specific confusions verified on supplied screenshots.

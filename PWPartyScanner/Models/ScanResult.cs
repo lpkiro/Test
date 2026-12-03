@@ -1,17 +1,18 @@
+using System.ComponentModel;
+
 namespace PWPartyScanner.Models;
 
-public sealed class ScanResult
+public sealed class ScanResult : INotifyPropertyChanged
 {
     public string FileName { get; init; } = "";
     public string FilePath { get; init; } = "";
+    public System.Windows.Media.Imaging.BitmapSource? NearbyImage { get; init; }
 
-    // Only canonical nicknames from players_list.txt are stored here.
-    public IReadOnlyList<string> NearbyPlayers { get; init; } = Array.Empty<string>();
-    public IReadOnlyList<string> PartyPlayers { get; init; } = Array.Empty<string>();
-    public IReadOnlyList<string> UniquePlayers { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<PlayerEntry> NearbyPlayers { get; init; } = Array.Empty<PlayerEntry>();
+    public IReadOnlyList<PlayerEntry> PartyPlayers { get; init; } = Array.Empty<PlayerEntry>();
+    public IReadOnlyList<PlayerEntry> UniquePlayers { get; private set; } = Array.Empty<PlayerEntry>();
 
-    // Number of visually detected text rows before the whitelist is applied.
-    // This makes it clear when a party contains somebody who is not in players_list.txt.
+    // Number of visually detected text rows, including rows OCR could not read.
     public int NearbyDetectedCount { get; init; }
     public int PartyDetectedCount { get; init; }
 
@@ -20,4 +21,16 @@ public sealed class ScanResult
     public int NearbyCount => NearbyPlayers.Count;
     public int PartyCount => PartyPlayers.Count;
     public int UniqueCount => UniquePlayers.Count;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public void RebuildUniquePlayers()
+    {
+        UniquePlayers = NearbyPlayers.Concat(PartyPlayers)
+            .Where(x => x.IsKnown)
+            .DistinctBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UniquePlayers)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UniqueCount)));
+    }
 }
