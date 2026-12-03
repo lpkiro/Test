@@ -14,3 +14,5 @@
 /PWPartyScanner/obj
 /PWPartyScanner/tessdata
 /PWPartyScanner/.vs
+/PWPartyScanner/.nuget/packages
+/PWPartyScanner/TestData
